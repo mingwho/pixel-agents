@@ -11,13 +11,14 @@ import { useEditorActions } from './hooks/useEditorActions.js';
 import { useEditorKeyboard } from './hooks/useEditorKeyboard.js';
 import { useExtensionMessages } from './hooks/useExtensionMessages.js';
 import { OfficeCanvas } from './office/components/OfficeCanvas.js';
+import type { PokemonSubAgent } from './office/components/PokemonOverlay.js';
+import { PokemonOverlay } from './office/components/PokemonOverlay.js';
 import { ToolOverlay } from './office/components/ToolOverlay.js';
 import { EditorState } from './office/editor/editorState.js';
 import { EditorToolbar } from './office/editor/EditorToolbar.js';
 import { OfficeState } from './office/engine/officeState.js';
 import { isRotatable } from './office/layout/furnitureCatalog.js';
 import { EditTool } from './office/types.js';
-import { isBrowserRuntime } from './runtime.js';
 import { vscode } from './vscodeApi.js';
 
 // Game state lives outside React — updated imperatively by message handlers
@@ -124,12 +125,25 @@ function EditActionBar({
 }
 
 function App() {
-  // Browser runtime (dev or static dist): dispatch mock messages after the
-  // useExtensionMessages listener has been registered.
+  // In browser runtime with WebSocket (standalone server), messages arrive
+  // automatically. No mock dispatch needed.
+
+  // Pokemon sub-agents state
+  const [pokemonSubAgents, setPokemonSubAgents] = useState<PokemonSubAgent[]>([]);
+
   useEffect(() => {
-    if (isBrowserRuntime) {
-      void import('./browserMock.js').then(({ dispatchMockMessages }) => dispatchMockMessages());
-    }
+    const handler = (e: MessageEvent) => {
+      const msg = e.data;
+      if (msg.type === 'pokemonSubAgents') {
+        setPokemonSubAgents(msg.subAgents as PokemonSubAgent[]);
+      } else if (msg.type === 'pokemonActivity') {
+        const id = msg.subAgentId as string;
+        const activity = msg.activity as string | undefined;
+        setPokemonSubAgents((prev) => prev.map((p) => (p.id === id ? { ...p, activity } : p)));
+      }
+    };
+    window.addEventListener('message', handler);
+    return () => window.removeEventListener('message', handler);
   }, []);
 
   const editor = useEditorActions(getOfficeState, editorState);
@@ -309,8 +323,16 @@ function App() {
 
       <BottomToolbar
         isEditMode={editor.isEditMode}
-        onOpenClaude={editor.handleOpenClaude}
+        onOpenClaude={() => {
+          vscode.postMessage({ type: 'addAgent' });
+        }}
         onToggleEditMode={editor.handleToggleEditMode}
+        onOpenFurniture={() => {
+          editor.handleToolChange(EditTool.FURNITURE_PLACE);
+        }}
+        onAddSubAgent={(pokemon: string) => {
+          vscode.postMessage({ type: 'addSubAgent', pokemon });
+        }}
         isDebugMode={isDebugMode}
         onToggleDebugMode={handleToggleDebugMode}
         alwaysShowOverlay={alwaysShowOverlay}
@@ -393,6 +415,16 @@ function App() {
             />
           );
         })()}
+
+      {!isDebugMode && pokemonSubAgents.length > 0 && (
+        <PokemonOverlay
+          officeState={officeState}
+          pokemonSubAgents={pokemonSubAgents}
+          containerRef={containerRef}
+          zoom={editor.zoom}
+          panRef={editor.panRef}
+        />
+      )}
 
       {!isDebugMode && (
         <ToolOverlay

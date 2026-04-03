@@ -515,6 +515,142 @@ export function renderBubbles(
   }
 }
 
+// ── Progress bars ──────────────────────────────────────────────
+
+const PROGRESS_BAR_WIDTH_PX = 14; // sprite pixels wide
+const PROGRESS_BAR_HEIGHT_PX = 2; // sprite pixels tall
+const PROGRESS_BAR_VERTICAL_OFFSET_PX = 20; // above character anchor
+
+export function renderProgressBars(
+  ctx: CanvasRenderingContext2D,
+  characters: Character[],
+  offsetX: number,
+  offsetY: number,
+  zoom: number,
+): void {
+  for (const ch of characters) {
+    if (ch.progress === null || ch.progress === undefined) continue;
+    if (ch.matrixEffect === 'despawn') continue;
+
+    const sittingOff = ch.state === CharacterState.TYPE ? CHARACTER_SITTING_OFFSET_PX : 0;
+    const barW = Math.round(PROGRESS_BAR_WIDTH_PX * zoom);
+    const barH = Math.max(2, Math.round(PROGRESS_BAR_HEIGHT_PX * zoom));
+    const barX = Math.round(offsetX + ch.x * zoom - barW / 2);
+    const barY = Math.round(
+      offsetY + (ch.y + sittingOff - PROGRESS_BAR_VERTICAL_OFFSET_PX) * zoom - barH,
+    );
+
+    const fillW = Math.round(barW * (ch.progress / 100));
+    const borderW = Math.max(1, Math.round(zoom * 0.5));
+
+    // Background (dark)
+    ctx.fillStyle = '#0a0a14';
+    ctx.fillRect(barX - borderW, barY - borderW, barW + borderW * 2, barH + borderW * 2);
+
+    // Empty track
+    ctx.fillStyle = '#2a2a3a';
+    ctx.fillRect(barX, barY, barW, barH);
+
+    // Filled portion — color shifts from yellow to green
+    const ratio = ch.progress / 100;
+    if (ratio <= 0.5) {
+      ctx.fillStyle = '#f0c040'; // yellow
+    } else if (ratio < 0.85) {
+      ctx.fillStyle = '#80d040'; // yellow-green
+    } else {
+      ctx.fillStyle = '#40e070'; // green
+    }
+    if (fillW > 0) {
+      ctx.fillRect(barX, barY, fillW, barH);
+    }
+  }
+}
+
+// ── Trace stats overlay ────────────────────────────────────────
+
+const TRACE_STATS_VERTICAL_OFFSET_PX = 26; // above character anchor (above progress bar)
+
+function formatLatency(ms: number): string {
+  if (ms < 1000) return `${Math.round(ms)}ms`;
+  return `${(ms / 1000).toFixed(1)}s`;
+}
+
+function formatTokens(n: number): string {
+  if (n < 1000) return `${n}`;
+  return `${(n / 1000).toFixed(1)}k`;
+}
+
+function formatCost(usd: number): string {
+  if (usd < 0.01) return `$${usd.toFixed(4)}`;
+  return `$${usd.toFixed(2)}`;
+}
+
+export function renderTraceStats(
+  ctx: CanvasRenderingContext2D,
+  characters: Character[],
+  offsetX: number,
+  offsetY: number,
+  zoom: number,
+): void {
+  for (const ch of characters) {
+    if (!ch.traceStats) continue;
+    if (ch.matrixEffect === 'despawn') continue;
+
+    const stats = ch.traceStats;
+    const sittingOff = ch.state === CharacterState.TYPE ? CHARACTER_SITTING_OFFSET_PX : 0;
+
+    // Position above progress bar
+    const centerX = Math.round(offsetX + ch.x * zoom);
+    const baseY = Math.round(offsetY + (ch.y + sittingOff - TRACE_STATS_VERTICAL_OFFSET_PX) * zoom);
+
+    // Font size scales with zoom but has a minimum
+    const fontSize = Math.max(7, Math.round(zoom * 2.5));
+    ctx.font = `${fontSize}px monospace`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+
+    const lineHeight = fontSize + 1;
+
+    // Status dot color
+    const statusColor =
+      stats.status === 'running' ? '#f0c040' : stats.status === 'success' ? '#40e070' : '#f04040';
+
+    // Build stat lines
+    const line1 = `${formatLatency(stats.latencyMs)}  ${formatTokens(stats.totalTokens)}tk`;
+    const line2 = `${formatCost(stats.costUsd)}  ${stats.activeSpans}/${stats.totalSpans} spans`;
+
+    // Measure widest line for background
+    const w1 = ctx.measureText(line1).width;
+    const w2 = ctx.measureText(line2).width;
+    const boxW = Math.max(w1, w2) + 8;
+    const boxH = lineHeight * 2 + 4;
+    const boxX = centerX - boxW / 2;
+    const boxY = baseY - boxH;
+
+    // Background
+    ctx.fillStyle = 'rgba(10, 10, 20, 0.85)';
+    ctx.fillRect(boxX, boxY, boxW, boxH);
+
+    // Border — color matches status
+    ctx.strokeStyle = statusColor;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(boxX, boxY, boxW, boxH);
+
+    // Status dot
+    const dotR = Math.max(2, fontSize * 0.2);
+    ctx.beginPath();
+    ctx.arc(boxX + 4 + dotR, boxY + boxH / 2, dotR, 0, Math.PI * 2);
+    ctx.fillStyle = statusColor;
+    ctx.fill();
+
+    // Text lines
+    ctx.fillStyle = '#c8c8d8';
+    ctx.fillText(line1, centerX, boxY + lineHeight + 1);
+    ctx.fillStyle = '#9090a0';
+    ctx.fillText(line2, centerX, boxY + lineHeight * 2 + 2);
+  }
+}
+
 export interface ButtonBounds {
   /** Center X in device pixels */
   cx: number;
@@ -617,6 +753,12 @@ export function renderFrame(
 
   // Speech bubbles (always on top of characters)
   renderBubbles(ctx, characters, offsetX, offsetY, zoom);
+
+  // Progress bars (above characters, below bubbles layer visually)
+  renderProgressBars(ctx, characters, offsetX, offsetY, zoom);
+
+  // Trace stats (above progress bars)
+  renderTraceStats(ctx, characters, offsetX, offsetY, zoom);
 
   // Editor overlays
   if (editor) {

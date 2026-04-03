@@ -9,7 +9,8 @@ import { setCharacterTemplates } from '../office/sprites/spriteData.js';
 import { extractToolName } from '../office/toolUtils.js';
 import type { OfficeLayout, ToolActivity } from '../office/types.js';
 import { setWallSprites } from '../office/wallTiles.js';
-import { vscode } from '../vscodeApi.js';
+import { isBrowserRuntime } from '../runtime.js';
+import { flushIncomingBuffer, vscode } from '../vscodeApi.js';
 
 export interface SubagentCharacter {
   id: number;
@@ -184,16 +185,25 @@ export function useExtensionMessages(
           { palette?: number; hueShift?: number; seatId?: string }
         >;
         const folderNames = (msg.folderNames || {}) as Record<number, string>;
-        // Buffer agents — they'll be added in layoutLoaded after seats are built
-        for (const id of incoming) {
-          const m = meta[id];
-          pendingAgents.push({
-            id,
-            palette: m?.palette,
-            hueShift: m?.hueShift,
-            seatId: m?.seatId,
-            folderName: folderNames[id],
-          });
+        if (layoutReadyRef.current) {
+          // Layout already loaded — add agents directly
+          for (const id of incoming) {
+            const m = meta[id];
+            os.addAgent(id, m?.palette, m?.hueShift, m?.seatId, true, folderNames[id]);
+          }
+          saveAgentSeats(os);
+        } else {
+          // Buffer agents — they'll be added in layoutLoaded after seats are built
+          for (const id of incoming) {
+            const m = meta[id];
+            pendingAgents.push({
+              id,
+              palette: m?.palette,
+              hueShift: m?.hueShift,
+              seatId: m?.seatId,
+              folderName: folderNames[id],
+            });
+          }
         }
         setAgents((prev) => {
           const ids = new Set(prev);
@@ -425,9 +435,26 @@ export function useExtensionMessages(
         } catch (err) {
           console.error(`❌ Webview: Error processing furnitureAssetsLoaded:`, err);
         }
+      } else if (msg.type === 'agentProgress') {
+        const id = msg.id as number;
+        const value = msg.value as number | null;
+        if (value === null || value === undefined) {
+          os.clearAgentProgress(id);
+        } else {
+          os.setAgentProgress(id, value);
+        }
+      } else if (msg.type === 'agentTraceStats') {
+        const id = msg.id as number;
+        const stats = msg.stats as import('../office/types.js').TraceStats | null;
+        os.setAgentTraceStats(id, stats);
       }
     };
     window.addEventListener('message', handler);
+    // In browser mode (standalone server), flush buffered WebSocket messages
+    // that arrived before this listener was registered.
+    if (isBrowserRuntime) {
+      flushIncomingBuffer();
+    }
     vscode.postMessage({ type: 'webviewReady' });
     return () => window.removeEventListener('message', handler);
   }, [getOfficeState]);

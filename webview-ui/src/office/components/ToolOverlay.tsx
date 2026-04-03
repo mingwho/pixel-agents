@@ -173,11 +173,25 @@ export function ToolOverlay({
                 />
               )}
               <div style={{ overflow: 'hidden' }}>
+                {ch.folderName && (
+                  <span
+                    style={{
+                      fontSize: '22px',
+                      color: 'var(--pixel-accent)',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      display: 'block',
+                      fontWeight: 'bold',
+                    }}
+                  >
+                    {ch.folderName}
+                  </span>
+                )}
                 <span
                   style={{
-                    fontSize: isSub ? '20px' : '22px',
+                    fontSize: isSub ? '20px' : ch.folderName ? '18px' : '22px',
                     fontStyle: isSub ? 'italic' : undefined,
-                    color: 'var(--pixel-text)',
+                    color: ch.folderName ? 'var(--pixel-text-dim)' : 'var(--pixel-text)',
                     overflow: 'hidden',
                     textOverflow: 'ellipsis',
                     display: 'block',
@@ -185,19 +199,6 @@ export function ToolOverlay({
                 >
                   {activityText}
                 </span>
-                {ch.folderName && (
-                  <span
-                    style={{
-                      fontSize: '16px',
-                      color: 'var(--pixel-text-dim)',
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      display: 'block',
-                    }}
-                  >
-                    {ch.folderName}
-                  </span>
-                )}
               </div>
               {isSelected && !isSub && (
                 <button

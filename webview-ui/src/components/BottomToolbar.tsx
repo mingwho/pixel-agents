@@ -1,13 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 
 import type { WorkspaceFolder } from '../hooks/useExtensionMessages.js';
-import { vscode } from '../vscodeApi.js';
 import { SettingsModal } from './SettingsModal.js';
+
+interface PokemonOption {
+  name: string;
+  spriteUrl: string;
+}
 
 interface BottomToolbarProps {
   isEditMode: boolean;
   onOpenClaude: () => void;
   onToggleEditMode: () => void;
+  onOpenFurniture: () => void;
+  onAddSubAgent: (pokemon: string) => void;
   isDebugMode: boolean;
   onToggleDebugMode: () => void;
   alwaysShowOverlay: boolean;
@@ -17,6 +23,25 @@ interface BottomToolbarProps {
   watchAllSessions: boolean;
   onToggleWatchAllSessions: () => void;
 }
+
+const POKEMON_OPTIONS: PokemonOption[] = [
+  { name: 'porygon', spriteUrl: '/pokemon/porygon.png' },
+  { name: 'magnemite', spriteUrl: '/pokemon/magnemite.png' },
+  { name: 'voltorb', spriteUrl: '/pokemon/voltorb.png' },
+  { name: 'cleffa', spriteUrl: '/pokemon/cleffa.png' },
+  { name: 'nosepass', spriteUrl: '/pokemon/nosepass.png' },
+  { name: 'mudkip', spriteUrl: '/pokemon/mudkip.png' },
+  { name: 'eevee', spriteUrl: '/pokemon/eevee.png' },
+  { name: 'pikachu', spriteUrl: '/pokemon/pikachu.png' },
+  { name: 'jigglypuff', spriteUrl: '/pokemon/jigglypuff.png' },
+  { name: 'togepi', spriteUrl: '/pokemon/togepi.png' },
+  { name: 'emolga', spriteUrl: '/pokemon/emolga.png' },
+  { name: 'mareep', spriteUrl: '/pokemon/mareep.png' },
+  { name: 'cubchoo', spriteUrl: '/pokemon/cubchoo.png' },
+  { name: 'litwick', spriteUrl: '/pokemon/litwick.png' },
+  { name: 'phanpy', spriteUrl: '/pokemon/phanpy.png' },
+  { name: 'skitty', spriteUrl: '/pokemon/skitty.png' },
+];
 
 const panelStyle: React.CSSProperties = {
   position: 'absolute',
@@ -53,192 +78,50 @@ export function BottomToolbar({
   isEditMode,
   onOpenClaude,
   onToggleEditMode,
+  onOpenFurniture,
+  onAddSubAgent,
   isDebugMode,
   onToggleDebugMode,
   alwaysShowOverlay,
   onToggleAlwaysShowOverlay,
-  workspaceFolders,
   externalAssetDirectories,
   watchAllSessions,
   onToggleWatchAllSessions,
 }: BottomToolbarProps) {
   const [hovered, setHovered] = useState<string | null>(null);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const [isFolderPickerOpen, setIsFolderPickerOpen] = useState(false);
-  const [isBypassMenuOpen, setIsBypassMenuOpen] = useState(false);
-  const [hoveredFolder, setHoveredFolder] = useState<number | null>(null);
-  const [hoveredBypass, setHoveredBypass] = useState<number | null>(null);
-  const folderPickerRef = useRef<HTMLDivElement>(null);
-  const pendingBypassRef = useRef(false);
+  const [isPokemonPickerOpen, setIsPokemonPickerOpen] = useState(false);
+  const [hoveredPokemon, setHoveredPokemon] = useState<number | null>(null);
+  const pokemonPickerRef = useRef<HTMLDivElement>(null);
 
-  // Close folder picker / bypass menu on outside click
+  // Close pokemon picker on outside click
   useEffect(() => {
-    if (!isFolderPickerOpen && !isBypassMenuOpen) return;
+    if (!isPokemonPickerOpen) return;
     const handleClick = (e: MouseEvent) => {
-      if (folderPickerRef.current && !folderPickerRef.current.contains(e.target as Node)) {
-        setIsFolderPickerOpen(false);
-        setIsBypassMenuOpen(false);
+      if (pokemonPickerRef.current && !pokemonPickerRef.current.contains(e.target as Node)) {
+        setIsPokemonPickerOpen(false);
       }
     };
     document.addEventListener('mousedown', handleClick);
     return () => document.removeEventListener('mousedown', handleClick);
-  }, [isFolderPickerOpen, isBypassMenuOpen]);
-
-  const hasMultipleFolders = workspaceFolders.length > 1;
-
-  const handleAgentClick = () => {
-    setIsBypassMenuOpen(false);
-    pendingBypassRef.current = false;
-    if (hasMultipleFolders) {
-      setIsFolderPickerOpen((v) => !v);
-    } else {
-      onOpenClaude();
-    }
-  };
-
-  const handleAgentRightClick = (e: React.MouseEvent) => {
-    e.preventDefault();
-    setIsFolderPickerOpen(false);
-    setIsBypassMenuOpen((v) => !v);
-  };
-
-  const handleFolderSelect = (folder: WorkspaceFolder) => {
-    setIsFolderPickerOpen(false);
-    const bypassPermissions = pendingBypassRef.current;
-    pendingBypassRef.current = false;
-    vscode.postMessage({ type: 'openClaude', folderPath: folder.path, bypassPermissions });
-  };
-
-  const handleBypassSelect = (bypassPermissions: boolean) => {
-    setIsBypassMenuOpen(false);
-    if (hasMultipleFolders) {
-      pendingBypassRef.current = bypassPermissions;
-      setIsFolderPickerOpen(true);
-    } else {
-      vscode.postMessage({ type: 'openClaude', bypassPermissions });
-    }
-  };
+  }, [isPokemonPickerOpen]);
 
   return (
     <div style={panelStyle}>
-      <div ref={folderPickerRef} style={{ position: 'relative' }}>
-        <button
-          onClick={handleAgentClick}
-          onContextMenu={handleAgentRightClick}
-          onMouseEnter={() => setHovered('agent')}
-          onMouseLeave={() => setHovered(null)}
-          style={{
-            ...btnBase,
-            padding: '5px 12px',
-            background:
-              hovered === 'agent' || isFolderPickerOpen || isBypassMenuOpen
-                ? 'var(--pixel-agent-hover-bg)'
-                : 'var(--pixel-agent-bg)',
-            border: '2px solid var(--pixel-agent-border)',
-            color: 'var(--pixel-agent-text)',
-          }}
-        >
-          + Agent
-        </button>
-        {isBypassMenuOpen && (
-          <div
-            style={{
-              position: 'absolute',
-              bottom: '100%',
-              left: 0,
-              marginBottom: 4,
-              background: 'var(--pixel-bg)',
-              border: '2px solid var(--pixel-border)',
-              borderRadius: 0,
-              padding: 4,
-              boxShadow: 'var(--pixel-shadow)',
-              minWidth: 180,
-              zIndex: 'var(--pixel-controls-z)',
-            }}
-          >
-            <button
-              onClick={() => handleBypassSelect(false)}
-              onMouseEnter={() => setHoveredBypass(0)}
-              onMouseLeave={() => setHoveredBypass(null)}
-              style={{
-                display: 'block',
-                width: '100%',
-                textAlign: 'left',
-                padding: '6px 10px',
-                fontSize: '24px',
-                color: 'var(--pixel-text)',
-                background: hoveredBypass === 0 ? 'rgba(255, 255, 255, 0.08)' : 'transparent',
-                border: 'none',
-                borderRadius: 0,
-                cursor: 'pointer',
-              }}
-            >
-              Normal
-            </button>
-            <div style={{ height: 1, margin: '4px 0', background: 'var(--pixel-border)' }} />
-            <button
-              onClick={() => handleBypassSelect(true)}
-              onMouseEnter={() => setHoveredBypass(1)}
-              onMouseLeave={() => setHoveredBypass(null)}
-              style={{
-                display: 'block',
-                width: '100%',
-                textAlign: 'left',
-                padding: '6px 10px',
-                fontSize: '24px',
-                color: 'var(--pixel-warning-text)',
-                background: hoveredBypass === 1 ? 'rgba(255, 255, 255, 0.08)' : 'transparent',
-                border: 'none',
-                borderRadius: 0,
-                cursor: 'pointer',
-                whiteSpace: 'nowrap',
-              }}
-            >
-              <span style={{ fontSize: '16px' }}>⚡</span> Bypass Permissions
-            </button>
-          </div>
-        )}
-        {isFolderPickerOpen && (
-          <div
-            style={{
-              position: 'absolute',
-              bottom: '100%',
-              left: 0,
-              marginBottom: 4,
-              background: 'var(--pixel-bg)',
-              border: '2px solid var(--pixel-border)',
-              borderRadius: 0,
-              boxShadow: 'var(--pixel-shadow)',
-              minWidth: 160,
-              zIndex: 'var(--pixel-controls-z)',
-            }}
-          >
-            {workspaceFolders.map((folder, i) => (
-              <button
-                key={folder.path}
-                onClick={() => handleFolderSelect(folder)}
-                onMouseEnter={() => setHoveredFolder(i)}
-                onMouseLeave={() => setHoveredFolder(null)}
-                style={{
-                  display: 'block',
-                  width: '100%',
-                  textAlign: 'left',
-                  padding: '6px 10px',
-                  fontSize: '22px',
-                  color: 'var(--pixel-text)',
-                  background: hoveredFolder === i ? 'var(--pixel-btn-hover-bg)' : 'transparent',
-                  border: 'none',
-                  borderRadius: 0,
-                  cursor: 'pointer',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                {folder.name}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
+      <button
+        onClick={() => onOpenClaude()}
+        onMouseEnter={() => setHovered('agent')}
+        onMouseLeave={() => setHovered(null)}
+        style={{
+          ...btnBase,
+          padding: '5px 12px',
+          background: hovered === 'agent' ? 'var(--pixel-agent-hover-bg)' : 'var(--pixel-agent-bg)',
+          border: '2px solid var(--pixel-agent-border)',
+          color: 'var(--pixel-agent-text)',
+        }}
+      >
+        + Agent
+      </button>
       <button
         onClick={onToggleEditMode}
         onMouseEnter={() => setHovered('edit')}
@@ -254,6 +137,97 @@ export function BottomToolbar({
         title="Edit office layout"
       >
         Layout
+      </button>
+      <div ref={pokemonPickerRef} style={{ position: 'relative' }}>
+        <button
+          onClick={() => setIsPokemonPickerOpen((v) => !v)}
+          onMouseEnter={() => setHovered('subagent')}
+          onMouseLeave={() => setHovered(null)}
+          style={{
+            ...btnBase,
+            padding: '5px 12px',
+            background: hovered === 'subagent' || isPokemonPickerOpen ? '#3a2060' : '#2a1848',
+            border: '2px solid #7c4dff',
+            color: '#d0b0ff',
+          }}
+        >
+          + Sub Agent
+        </button>
+        {isPokemonPickerOpen && (
+          <div
+            style={{
+              position: 'absolute',
+              bottom: '100%',
+              left: 0,
+              marginBottom: 4,
+              background: 'var(--pixel-bg)',
+              border: '2px solid #7c4dff',
+              borderRadius: 0,
+              boxShadow: 'var(--pixel-shadow)',
+              padding: 6,
+              zIndex: 'var(--pixel-controls-z)',
+              display: 'grid',
+              gridTemplateColumns: 'repeat(4, 1fr)',
+              gap: 4,
+              width: 320,
+            }}
+          >
+            {POKEMON_OPTIONS.map((poke, i) => (
+              <button
+                key={poke.name}
+                onClick={() => {
+                  setIsPokemonPickerOpen(false);
+                  onAddSubAgent(poke.name);
+                }}
+                onMouseEnter={() => setHoveredPokemon(i)}
+                onMouseLeave={() => setHoveredPokemon(null)}
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  gap: 2,
+                  padding: 4,
+                  background: hoveredPokemon === i ? 'rgba(124, 77, 255, 0.2)' : 'transparent',
+                  border: hoveredPokemon === i ? '1px solid #7c4dff' : '1px solid transparent',
+                  borderRadius: 0,
+                  cursor: 'pointer',
+                }}
+              >
+                <img
+                  src={poke.spriteUrl}
+                  alt={poke.name}
+                  width={48}
+                  height={48}
+                  style={{ imageRendering: 'pixelated' }}
+                />
+                <span
+                  style={{
+                    fontSize: '14px',
+                    color: 'var(--pixel-text-dim)',
+                    textTransform: 'capitalize',
+                  }}
+                >
+                  {poke.name}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      <button
+        onClick={() => {
+          if (!isEditMode) onToggleEditMode();
+          onOpenFurniture();
+        }}
+        onMouseEnter={() => setHovered('furniture')}
+        onMouseLeave={() => setHovered(null)}
+        style={{
+          ...btnBase,
+          background: hovered === 'furniture' ? 'var(--pixel-btn-hover-bg)' : btnBase.background,
+        }}
+        title="Place furniture"
+      >
+        Furniture
       </button>
       <div style={{ position: 'relative' }}>
         <button

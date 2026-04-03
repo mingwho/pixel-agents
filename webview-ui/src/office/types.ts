@@ -190,4 +190,26 @@ export interface Character {
   matrixEffectSeeds: number[];
   /** Workspace folder name (only set for multi-root workspaces) */
   folderName?: string;
+  /** Task progress bar (0-100), or null if no progress to show */
+  progress: number | null;
+  /** Langfuse trace stats displayed on sprite */
+  traceStats: TraceStats | null;
+}
+
+/** Langfuse-compatible trace statistics for display on sprites */
+export interface TraceStats {
+  /** Total latency in ms for current/last trace */
+  latencyMs: number;
+  /** Total tokens used (input + output) */
+  totalTokens: number;
+  /** Estimated cost in USD */
+  costUsd: number;
+  /** Number of active spans */
+  activeSpans: number;
+  /** Total completed spans */
+  totalSpans: number;
+  /** Trace status */
+  status: 'running' | 'success' | 'error';
+  /** Trace ID */
+  traceId: string;
 }

@@ -671,6 +671,21 @@ export class OfficeState {
     }
   }
 
+  setAgentProgress(id: number, value: number): void {
+    const ch = this.characters.get(id);
+    if (ch) ch.progress = Math.max(0, Math.min(100, value));
+  }
+
+  clearAgentProgress(id: number): void {
+    const ch = this.characters.get(id);
+    if (ch) ch.progress = null;
+  }
+
+  setAgentTraceStats(id: number, stats: import('../types.js').TraceStats | null): void {
+    const ch = this.characters.get(id);
+    if (ch) ch.traceStats = stats;
+  }
+
   /** Dismiss bubble on click — permission: instant, waiting: quick fade */
   dismissBubble(id: number): void {
     const ch = this.characters.get(id);

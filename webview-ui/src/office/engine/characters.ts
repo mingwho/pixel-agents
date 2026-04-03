@@ -83,6 +83,8 @@ export function createCharacter(
     matrixEffect: null,
     matrixEffectTimer: 0,
     matrixEffectSeeds: [],
+    progress: null,
+    traceStats: null,
   };
 }
 
